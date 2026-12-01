@@ -1374,7 +1374,7 @@ $('setupList').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
 {const m=saved.mnt||{}; $('mntOn').checked=!!m.on; $('mntHome').value=m.home??0; $('mntLim').value=m.lim||180; $('mntAlt').value=m.alt||87; $('mntRate').value=m.rate||4; $('mntOrd').value=m.ord||''}
 for(const id of ['mntOn','mntHome','mntOrd']) $(id).onchange=render; for(const id of ['mntLim','mntAlt','mntRate']) $(id).oninput=render;
 $('planets').addEventListener('input',e=>{const lt=lastNight; if(!lt) return;
-  if(e.target.id=='plT'){mapIdx=+e.target.value; const t=lt.n.s[mapIdx].t; $('plTime').textContent=lt.hm(t); $('jupSvg').innerHTML=jupDiagram(t); $('jupNow').textContent=jupNowTxt(t,lt.hm)}
+  if(e.target.id=='plT'){mapIdx=+e.target.value; const t=lt.n.s[mapIdx].t; $('plTime').textContent=lt.hm(t); $('jupSvg').innerHTML=jupDiagram(t); $('jupNow').textContent=jupNowTxt(t,lt.hm); if($('marsNow')) $('marsNow').textContent=marsNow(t)}
   else if(e.target.id=='grsLon'){const v=e.target.value; grsUser=v===''?null:clamp(+v,0,360); try{localStorage.setItem('grsLon',v)}catch{}; clearTimeout(grsTimer); grsTimer=setTimeout(render,600)}});
 let grsTimer=0;
 $('planets').addEventListener('click',e=>{if(e.target.id=='plNow') $('scoreNow').click();
@@ -1653,6 +1653,73 @@ function jupInteresting(t0,lat,lon){const win=[]; let cur=null;
     else{if(cur?.lab&&cur.os&&cur.oe-cur.os>=6e5) win.push(cur); cur={lab,rank,start:t,end:t}; if(lab&&jupObs(t,lat,lon).ok){cur.os=t; cur.oe=t}}}
   const out=[]; for(const w of win){const p=out.at(-1); if(p&&w.os-p.oe<=12e5){p.oe=w.oe; if(w.rank>p.rank){p.rank=w.rank; p.lab=w.lab}} else out.push({...w})} // промежуток до 20 мин — то же событие
   return out}
+// ---------- Марс, Венера, Меркурий ----------
+// геоцентрическое положение одной планеты: k — индекс в PLANETS (0 Меркурий, 1 Венера, 2 Марс); E — элонгация со знаком (+ к востоку = вечером)
+function planetGeo(k,d){const T=d/36525, g=helio(EARTH,T), [name,,el,rate]=PLANETS[k], p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2];
+  const D=Math.hypot(x,y,z), r=Math.hypot(...p), Rs=Math.hypot(...g), lam=Math.atan2(y,x)/R, ls=Math.atan2(-g[1],-g[0])/R, i=Math.acos(clamp((r*r+D*D-Rs*Rs)/(2*r*D),-1,1))/R;
+  return {...eq(lam,Math.atan2(z,Math.hypot(x,y))/R,d),x,y,z,D,r,E:((lam-ls)%360+540)%360-180,lamH:Math.atan2(p[1],p[0])/R,k:(1+cos(i))/2,i,
+    diam:PL_PHYS[name][0]/D,mag:PL_PHYS[name][1](i,5*Math.log10(r*D))}}
+// высота планеты в сумерках (Солнце на −6°) вечером (E>0) или утром — для даты day (unix мс полдня по местному времени)
+function duskAlt(k,t0,lat,lon,evening){let prev=null;
+  for(let t=t0;t<t0+864e5;t+=6e5){const d=days(t), L=lst(d,lon), sa=alt(lat,L,sunPos(d));
+    if(prev!=null&&(evening?prev>=-6&&sa<-6:prev<-6&&sa>=-6)) return {t,alt:alt(lat,L,planetGeo(k,d))}; prev=sa}
+  return null}
+// Марс: центральный меридиан (западная долгота точки, обращённой к Земле) и широта центра диска — элементы вращения IAU
+function marsCM(t){const d=days(t)+69/86400, g=planetGeo(2,d), e=23.4393*R, T=d/36525;
+  const ex=-g.x, ey=-(g.y*Math.cos(e)-g.z*Math.sin(e)), ez=-(g.y*Math.sin(e)+g.z*Math.cos(e)), n=Math.hypot(ex,ey,ez); // от Марса к Земле, экваториальные
+  const a0=(317.68143-.1061*T)*R, d0=(52.8865-.0609*T)*R, P=[Math.cos(d0)*Math.cos(a0),Math.cos(d0)*Math.sin(a0),Math.sin(d0)], Nn=[-Math.sin(a0),Math.cos(a0),0];
+  const Q=[P[1]*Nn[2]-P[2]*Nn[1],P[2]*Nn[0]-P[0]*Nn[2],P[0]*Nn[1]-P[1]*Nn[0]], v=[ex/n,ey/n,ez/n], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const W=176.63+350.89198226*(d-g.D*.0057755), th=Math.atan2(dot(v,Q),dot(v,Nn))/R;
+  return {cm:((W-th)%360+360)%360,lat:Math.asin(dot(v,P))/R,Ls:((g.lamH-85.06)%360+360)%360}}
+// известные детали Марса (западная долгота, °) — видны у центра диска, когда CM рядом
+const MARS_FEAT=[[0,'Залив Меридиана'],[30,'Ацидалийское море'],[90,'Озеро Солнца'],[134,'гора Олимп (Тарсис)'],[210,'Киммерийское море'],[213,'Элизий'],[290,'Большой Сирт'],[293,'равнина Эллада']];
+function marsNow(t){const m=marsCM(t), near=MARS_FEAT.filter(([l])=>Math.abs(((m.cm-l)%360+540)%360-180)<40).map(f=>f[1]);
+  const season=['весна','лето','осень','зима'][Math.floor(m.Ls/90)], cap=m.Ls<90?'северная шапка тает и хорошо видна':m.Ls<180?'северная шапка маленькая':m.Ls<270?'южная шапка большая и тает':'южная шапка маленькая, сезон пылевых бурь';
+  return `К Земле обращена долгота ≈${Math.round(m.cm)}° з.${near.length?' — у центра диска: '+near.join(', '):''}. На северном полушарии Марса ${season} (Ls ${Math.round(m.Ls)}°): ${cap}.`}
+// противостояние Марса: наибольшая элонгация и наименьшее расстояние в ближайшие ~2,5 года
+// ближайшее: первый максимум элонгации (>150°), а не самый большой за период — иначе следующее противостояние «перебивает» ближайшее
+function marsOpp(t0){const G=[]; for(let i=0;i<900;i++) G.push({t:t0+i*864e5,...planetGeo(2,days(t0+i*864e5))});
+  let o=G.findIndex((g,i)=>i>0&&i<G.length-1&&Math.abs(g.E)>150&&Math.abs(g.E)>=Math.abs(G[i-1].E)&&Math.abs(g.E)>Math.abs(G[i+1].E)); if(o<0) o=0;
+  let nb=o; for(let i=Math.max(0,o-40);i<Math.min(G.length,o+40);i++) if(G[i].D<G[nb].D) nb=i; // наибольшее сближение — в пределах ±40 дней
+  return {opp:G[o],near:G[nb]}}
+// наибольшие элонгации (местные максимумы |E|) и нижние соединения — по суткам
+function elongations(k,t0,ndays){const out=[], E=[]; for(let i=0;i<ndays;i++) E.push(planetGeo(k,days(t0+i*864e5)));
+  for(let i=1;i<ndays-1;i++){const a=Math.abs(E[i-1].E), b=Math.abs(E[i].E), c=Math.abs(E[i+1].E);
+    if(b>=a&&b>c&&b>10) out.push({type:'max',t:t0+i*864e5,...E[i]});
+    if(E[i-1].E>0&&E[i].E<=0&&E[i].D<1.1) out.push({type:'inf',t:t0+i*864e5,...E[i]})} // переход с вечера на утро у Солнца — нижнее соединение
+  return {ev:out,days:E}}
+// прохождения по диску Солнца (середина, UT) — Меркурий и Венера до 2125 года
+const TRANSITS=[['Меркурий',Date.UTC(2032,10,13,8,54)],['Меркурий',Date.UTC(2039,10,7,8,46)],['Меркурий',Date.UTC(2049,4,7,14,24)],['Меркурий',Date.UTC(2052,10,9,2,30)],
+  ['Венера',Date.UTC(2117,11,11,2,48)],['Венера',Date.UTC(2125,11,8,16,1)]];
+let innerCache={};
+function innerHtml(n,lat,lon,hm,tz,t){const dm=x=>new Date(x).toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric',timeZone:tz}).replace(' г.','');
+  const t0=n.s[0].t, key=t0+'|'+lat+'|'+lon;
+  if(innerCache.key!=key){const mars=marsOpp(t0), inner=[0,1].map(k=>{const el=elongations(k,t0,k?600:400);
+      // для каждой наибольшей элонгации — лучшая дата отсюда: наибольшая высота при Солнце на −6° в ±20 дней
+      for(const e of el.ev) if(e.type=='max'){let best=null; for(let dd=-20;dd<=20;dd+=2){const q=duskAlt(k,e.t+dd*864e5,lat,lon,e.E>0); if(q&&(!best||q.alt>best.alt)) best=q} e.best=best}
+      const crescent=k==1?el.days.map((g,i)=>({t:t0+i*864e5,ok:g.k<.3&&Math.abs(g.E)>15})).filter(x=>x.ok):[];
+      return {...el,crescent}});
+    innerCache={key,mars,inner}}
+  const {mars,inner}=innerCache, mg=planetGeo(2,days(t));
+  const great=mars.near.D<.45;
+  const marsH=`<section class="pcard"><h3>Марс</h3>
+    <p>Сейчас: ${fmtR(+mg.diam.toFixed(1))}″, ${fmtR(+mg.mag.toFixed(1))}ᵐ, фаза ${Math.round(mg.k*100)}%.</p>
+    <p class="sub" id="marsNow">${marsNow(t)}</p>
+    <h4>Противостояние</h4>
+    <p>${dm(mars.opp.t)} — Марс напротив Солнца, виден всю ночь. Ближе всего к Земле — ${dm(mars.near.t)}: ${fmtR(+(mars.near.D*149.6).toFixed(1))} млн км,
+      диск ${fmtR(+mars.near.diam.toFixed(1))}″, блеск ${fmtR(+mars.near.mag.toFixed(1))}ᵐ.${great?' <b>Великое противостояние</b> — диск больше 20″.':mars.near.diam<15?' Противостояние далёкое — диск небольшой.':''}</p></section>`;
+  const innerSec=k=>{const name=['Меркурий','Венера'][k], g=planetGeo(k,days(t)), I=inner[k], side=g.E>0?'вечером, после заката':'утром, перед восходом';
+    const els=I.ev.filter(e=>e.type=='max').slice(0,k?2:4).map(e=>`<li><b>${dm(e.t)}</b> — ${e.E>0?'вечерняя':'утренняя'}, ${Math.round(Math.abs(e.E))}° от Солнца${
+      e.best?`; отсюда лучше всего около ${dm(e.best.t)}: ${e.best.alt>=1?'на '+Math.round(e.best.alt)+'° в '+hm(e.best.t):'не поднимается'}`:''}${e.best&&e.best.alt<8?' <span class="sub">(низко — нужен открытый горизонт)</span>':''}</li>`).join('');
+    const inf=I.ev.find(e=>e.type=='inf');
+    let cr=''; if(k==1&&I.crescent.length){const a=I.crescent[0].t; let b=a; for(const c of I.crescent){if(c.t-b>2*864e5) break; b=c.t}
+      cr=`<p>Узкий серп (меньше 30% диска, дальше 15° от Солнца): ${dm(a)} — ${dm(b)}.`+(inf?` Нижнее соединение (Венера между Землёй и Солнцем) — ${dm(inf.t)}.`:'')+'</p>'}
+    const tr=TRANSITS.filter(x=>x[0]==name&&x[1]>t0).slice(0,2).map(([,tt])=>{const d=days(tt), sa=alt(lat,lst(d,lon),sunPos(d));
+      return `${dm(tt)} (${sa>5?'отсюда видно, Солнце на '+Math.round(sa)+'°':'отсюда не видно — Солнце под горизонтом или низко'})`}).join('; ');
+    return `<section class="pcard"><h3>${name}</h3><p>Сейчас ${Math.abs(g.E)<10?'слишком близко к Солнцу':side}: ${Math.round(Math.abs(g.E))}° от Солнца, фаза ${Math.round(g.k*100)}%, ${fmtR(+g.diam.toFixed(1))}″, ${fmtR(+g.mag.toFixed(1))}ᵐ.</p>
+      <h4>Наибольшие элонгации</h4><ul class="jev">${els||'<li>в ближайшие месяцы нет</li>'}</ul>${cr}
+      <p class="sub">Прохождение по диску Солнца: ${tr}. Смотреть только с солнечным фильтром!</p></section>`};
+  return marsH+innerSec(1)+innerSec(0)}
 let jupCache={}, jupTimer=0;
 const jupKey=(n,lat,lon)=>n.s[0].t+'|'+lat+'|'+lon+'|'+grsLon(n.s[0].t).toFixed(1);
 function jupFill(n,lat,lon){const key=jupKey(n,lat,lon); if(jupCache.key!=key) jupCache={key,ev:jupEvents(n.s[0].t,n.s.at(-1).t),int:jupInteresting(n.s[0].t,lat,lon)}}
@@ -1687,7 +1754,7 @@ function drawPlanets(n,lat,lon,hm,tz){const [a0,a1]=nightIdx(n,lat), x=n.s[mapId
       <h4>Интересное на 60 дней</h4>${intHtml}
       <label class="grsbox">Долгота Большого Красного Пятна (System II), °<input id="grsLon" type="number" min="0" max="360" step="1" placeholder="авто ≈${Math.round(grsAuto(x.t))}" value="${grsUser??''}"></label>
       <p class="sub">Пятно медленно дрейфует: по умолчанию — прогноз Sky &amp; Telescope; свежее значение — на сайтах JUPOS или ALPO. Время событий — с точностью до 10–15 минут: край Юпитера размыт, модели расходятся, выходите к телескопу заранее. Схема: ${FLIP_TXT[mapFlip]} (как выбрано на карте).</p>
-    </section>`}
+    </section>${innerHtml(n,lat,lon,hm,tz,x.t)}`}
 function jupNowTxt(t,hm){const j=jupMoons(t), s=jupState(j), on=s.map((m,i)=>[m.T&&MOON_RU[i],m.S&&'тень '+MOON_RU2[i]]).flat().filter(Boolean),
   hid=s.map((m,i)=>(m.O||m.E)&&MOON_RU[i]).filter(Boolean), dl=((j.w2-grsLon(t))%360+540)%360-180;
   return [on.length?'На диске: '+on.join(', '):'', hid.length?'Не видны: '+hid.join(', '):'', Math.abs(dl)<90?`Пятно на видимой стороне${Math.abs(dl)<15?', у центра':dl<0?', к востоку от центра':', к западу от центра'}`:'Пятно на обратной стороне',
