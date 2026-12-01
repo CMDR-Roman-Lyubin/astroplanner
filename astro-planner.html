@@ -29,7 +29,7 @@ form{display:flex;flex-direction:column;gap:8px}
 .chart>.sec:first-child{margin-top:0}
 .chart p.night{font-size:13px;color:var(--fg)}
 summary .name small{display:block;margin-left:0}
-.tabs button{flex:1 1 auto;padding:8px 4px;font-size:14px}
+.tabs button{flex:1 1 auto}
 .score{min-width:2.4em;text-align:center;border-radius:999px;padding:2px 8px;font-size:14px}
 .score.hi{color:var(--bg);background:var(--accent)}.score.mid{border:1px solid var(--accent)}.score.lo{color:var(--muted);border:1px solid var(--line)}
 label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
@@ -46,7 +46,7 @@ input[type=checkbox]{width:20px;height:20px;margin:7px 0;accent-color:var(--acce
 .ticks{position:relative;height:18px;font:11px var(--mono);color:var(--muted)}
 .ticks span{position:absolute;transform:translateX(-50%);top:2px}
 .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
-.tabs button{font:inherit;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;cursor:pointer}
+.tabs button{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:8px 3px;cursor:pointer}
 .tabs button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .cats{display:flex;flex-wrap:wrap;gap:6px}
 .cats button,.log button{font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer}
@@ -137,6 +137,16 @@ html.red body::after{content:"";position:fixed;inset:0;background:#e00000;mix-bl
 .mapobjt{margin:4px 0}.mapobjt button{font-size:12px;padding:3px 10px}.mapobjt i{font-style:normal}
 #map.full .mapobjt{display:none}
 .scoret{display:flex;align-items:center;gap:8px}.scoret label{flex:1}.scoret button{font:inherit;font-size:13px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer}
+.planets{display:flex;flex-direction:column;gap:12px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.pcard h3{margin:0 0 8px;font-size:15px}.pcard h4{margin:12px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.ptab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.ptab td{padding:4px 4px;border-top:1px solid var(--line);vertical-align:top}
+.ptab thead td{color:var(--muted);font-size:11px;border-top:0}
+#jupSvg{display:block;width:100%;height:auto;margin:8px 0;background:var(--night);border-radius:6px}
+.jev{list-style:none;padding:0;margin:0;font-size:13px}.jev li{padding:3px 0;border-top:1px solid var(--line)}.jev li.hot b{color:var(--accent)}
+.jhot{margin:0 0 8px;padding:8px 10px;border:1px solid var(--accent);border-radius:8px;color:var(--fg);font-size:14px}
+.pbtns{display:flex;gap:6px}.pnow[aria-pressed=true]{color:var(--bg);background:var(--accent);border-color:var(--accent)}
+.jev .grs{color:#c0392b}.grsbox{margin-top:10px}.pnow{font:inherit;font-size:13px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer;align-self:flex-start}
 .mntbar{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card)}
 .mntbar label{flex-direction:row;align-items:center;gap:8px;font-size:13px}.mntbar select{flex:1}
 .mntbar input[type=range]{flex:1;padding:0;border:0;background:none;accent-color:var(--accent)}
@@ -371,6 +381,7 @@ button.more{font:inherit;color:var(--accent);background:var(--card);border:1px s
     <button role="tab" id="tab-plan" aria-selected="false">Планы</button>
     <button role="tab" id="tab-done" aria-selected="false">Журнал</button>
     <button role="tab" id="tab-map" aria-selected="false">Карта</button>
+    <button role="tab" id="tab-planets" aria-selected="false">Планеты</button>
   </div>
   <div class="listbar" id="listBar" hidden>
     <div class="cats" id="lists" role="group" aria-label="Списки планов"></div>
@@ -411,6 +422,7 @@ button.more{font:inherit;color:var(--accent);background:var(--card);border:1px s
   <div class="list" id="list"></div>
   <button type="button" id="backMap" class="backmap" hidden>← Назад к карте</button>
   <div id="map" hidden></div>
+  <div id="planets" class="planets" hidden></div>
   <div id="hzRec" hidden><video id="hzVideo" autoplay playsinline muted></video><div class="hzcross" aria-hidden="true"></div>
     <div class="hzpanel"><p id="hzRead" role="status">Жду компас…</p>
       <svg id="hzLive" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -950,8 +962,8 @@ if(window.APP_VERSION){$('ver').textContent=APP_VERSION; $('ver').hidden=false}
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let saved={}; try{saved=JSON.parse(localStorage.getItem('sky')||'{}')}catch{}
 // mode — всё приложение работает либо для съёмки, либо для визуала; tab — раздел внутри режима
-let mode=saved.mode=='visual'?'visual':'photo', tab=['rec','plan','done','map'].includes(saved.tab)?saved.tab:'rec';
-const MODES=['photo','visual'], TABS=['rec','plan','done','map'];
+let mode=saved.mode=='visual'?'visual':'photo', tab=['rec','plan','done','map','planets'].includes(saved.tab)?saved.tab:'rec';
+const MODES=['photo','visual'], TABS=['rec','plan','done','map','planets'];
 // Типы объектов — как в фильтре Stellarium; выбрано несколько или ни одного (= все)
 const TYPE_PL={DN:'Тёмные туманности',EN:'Эмиссионные туманности',G:'Галактики',GC:'Шаровые скопления',GG:'Группы галактик',
   OC:'Рассеянные скопления',PN:'Планетарные туманности',RN:'Отражательные туманности',SNR:'Остатки сверхновых',
@@ -1361,6 +1373,12 @@ $('setupList').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
   syncScope(); drawEps(); render()};
 {const m=saved.mnt||{}; $('mntOn').checked=!!m.on; $('mntHome').value=m.home??0; $('mntLim').value=m.lim||180; $('mntAlt').value=m.alt||87; $('mntRate').value=m.rate||4; $('mntOrd').value=m.ord||''}
 for(const id of ['mntOn','mntHome','mntOrd']) $(id).onchange=render; for(const id of ['mntLim','mntAlt','mntRate']) $(id).oninput=render;
+$('planets').addEventListener('input',e=>{const lt=lastNight; if(!lt) return;
+  if(e.target.id=='plT'){mapIdx=+e.target.value; const t=lt.n.s[mapIdx].t; $('plTime').textContent=lt.hm(t); $('jupSvg').innerHTML=jupDiagram(t); $('jupNow').textContent=jupNowTxt(t,lt.hm)}
+  else if(e.target.id=='grsLon'){const v=e.target.value; grsUser=v===''?null:clamp(+v,0,360); try{localStorage.setItem('grsLon',v)}catch{}; clearTimeout(grsTimer); grsTimer=setTimeout(render,600)}});
+let grsTimer=0;
+$('planets').addEventListener('click',e=>{if(e.target.id=='plNow') $('scoreNow').click();
+  if(e.target.id=='plZoom'){jupZoom=!jupZoom; try{localStorage.setItem('jupZoom',jupZoom?'1':'0')}catch{} e.target.setAttribute('aria-pressed',jupZoom); const lt=lastNight; if(lt) $('jupSvg').innerHTML=jupDiagram(lt.n.s[mapIdx].t)}});
 $('mntT').oninput=$('scoreT').oninput=e=>{mapIdx=+e.target.value; if(!mntRaf) mntRaf=requestAnimationFrame(()=>{mntRaf=0; render()})};
 $('scoreMode').value=saved.scoreMode=='t'?'t':''; $('scoreMode').onchange=render;
 // «Сейчас» — текущий момент, если выбранная ночь сейчас тёмная, иначе начало темноты
@@ -1586,6 +1604,107 @@ function planetsAt(d){const T=d/36525, g=helio(EARTH,T);
   return PLANETS.map(([name,col,el,rate])=>{const p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2];
     return {name,col,...eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,d)}})}
 
+
+// ---------- Планеты: физика (блеск, размер, фаза) — по элементам JPL выше; блеск — формулы Миуса (гл. 41, упрощённо) ----------
+const PL_PHYS={'Меркурий':[6.74,(i,q)=>-.42+q+.038*i-.000273*i*i+.000002*i*i*i],'Венера':[16.92,(i,q)=>-4.4+q+.0009*i+.000239*i*i-6.5e-7*i*i*i],
+  'Марс':[9.36,(i,q)=>-1.52+q+.016*i],'Юпитер':[196.94,(i,q)=>-9.4+q+.005*i],'Сатурн':[165.6,(i,q)=>-8.88+q],'Уран':[70.48,(i,q)=>-7.19+q],'Нептун':[68.3,(i,q)=>-6.87+q]};
+function planetPhys(d){const T=d/36525, g=helio(EARTH,T), Rs=Math.hypot(...g);
+  return PLANETS.map(([name,col,el,rate])=>{const p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2], D=Math.hypot(x,y,z), r=Math.hypot(...p);
+    const i=Math.acos(clamp((r*r+D*D-Rs*Rs)/(2*r*D),-1,1))/R, [d1,mf]=PL_PHYS[name];
+    return {name,col,...eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,d),D,i,mag:mf(i,5*Math.log10(r*D)),diam:d1/D,k:(1+cos(i))/2}})}
+// ---------- Юпитер: спутники — упрощённый метод Миуса (гл. 44), центральные меридианы — гл. 43. X — к западу, Y — к северу, в радиусах экватора ----------
+// Сверено с shallowsky.com (1–5 декабря 2026): покрытия и тени на диске — до 3 мин, прохождения и затмения — до 15 мин
+function jupMoons(t){const d=t/864e5-10957.5+69/86400; // ΔT ≈ 69 с
+  const V=172.74+.00111588*d, M=357.529+.9856003*d, N=20.02+.0830853*d+.329*sin(V), J=66.115+.9025179*d-.329*sin(V);
+  const A=1.915*sin(M)+.02*sin(2*M), B=5.555*sin(N)+.168*sin(2*N), K=J+A-B, Re=1.00014-.01671*cos(M)-.00014*cos(2*M), r=5.20872-.25208*cos(N)-.00611*cos(2*N);
+  const D=Math.sqrt(r*r+Re*Re-2*r*Re*cos(K)), psi=asin(Re/D*sin(K)), tt=d-D/173, De=3.12*sin(34.35+.083091*d+.329*sin(V)+B+42.8);
+  const w1=((210.98+877.8169088*tt+psi-B)%360+360)%360, w2=((187.23+870.1869088*tt+psi-B)%360+360)%360;
+  const u0=[163.8069+203.4058646*tt,358.414+101.2916335*tt,5.7176+50.234518*tt,224.8092+21.48798*tt].map(u=>u+psi-B), G=331.18+50.310482*tt, H=87.45+21.569231*tt;
+  const u=[u0[0]+.473*sin(2*(u0[0]-u0[1])),u0[1]+1.065*sin(2*(u0[1]-u0[2])),u0[2]+.165*sin(G),u0[3]+.843*sin(H)];
+  const rr=[5.9057-.0244*cos(2*(u0[0]-u0[1])),9.3966-.0882*cos(2*(u0[1]-u0[2])),14.9883-.0216*cos(G),26.3627-.1939*cos(H)];
+  // от Земли — u; от Солнца (тени и затмения) — u − ψ. Спутник за Юпитером, когда cos u < 0
+  return {w1,w2,De,D,moons:u.map((v,i)=>({X:rr[i]*sin(v),Y:-rr[i]*cos(v)*sin(De),back:cos(v)<0,Xs:rr[i]*sin(v-psi),Ys:-rr[i]*cos(v-psi)*sin(De),backS:cos(v-psi)<0}))}}
+const inJup=(x,y)=>x*x+(y/.935)**2<1; // диск сплюснут: полярный радиус 0,935 экваториального
+const jupState=j=>j.moons.map(m=>({T:inJup(m.X,m.Y)&&!m.back,O:inJup(m.X,m.Y)&&m.back,S:inJup(m.Xs,m.Ys)&&!m.backS,E:inJup(m.Xs,m.Ys)&&m.backS}));
+// Большое Красное Пятно: долгота в System II дрейфует; по умолчанию — прогноз Sky & Telescope (91° на 1.06.2026, +1,75° в месяц), можно вписать свою
+const grsAuto=t=>((91+1.75*(t-Date.UTC(2026,5,1))/(30.44*864e5))%360+360)%360;
+let grsUser=null; try{const v=localStorage.getItem('grsLon'); grsUser=v===null||v===''?null:clamp(+v,0,360)}catch{}
+const grsLon=t=>grsUser??grsAuto(t);
+const MOON_RU=['Ио','Европа','Ганимед','Каллисто'], MOON_RU2=['Ио','Европы','Ганимеда','Каллисто'];
+const JEV={T:['проходит по диску — начало','проходит по диску — конец'],S:['тень на диске — появилась','тень на диске — ушла'],O:['скрылся за диском','вышел из-за диска'],E:['вошёл в тень Юпитера','вышел из тени Юпитера']};
+// положение Юпитера и Солнца в момент t — видно ли событие: Юпитер не ниже 10°, Солнце ниже −6°
+function jupObs(t,lat,lon){const d=days(t), L=lst(d,lon), J=planetsAt(d)[3]; return {alt:alt(lat,L,J),ok:alt(lat,L,J)>=10&&alt(lat,L,sunPos(d))<-6}}
+// события спутников и прохождения БКП через центральный меридиан за [t0, t1], шаг 1 мин
+function jupEvents(t0,t1){const out=[]; let prev=null, gp=null;
+  for(let t=t0;t<=t1;t+=6e4){const j=jupMoons(t), s=jupState(j), dl=((j.w2-grsLon(t))%360+540)%360-180;
+    if(prev) s.forEach((m,i)=>{for(const k of 'TSOE') if(m[k]!=prev[i][k]) out.push({t,k,i,on:m[k]})});
+    if(gp!=null&&gp<0&&dl>=0) out.push({t,k:'R'}); gp=dl; prev=s}
+  return out}
+// «интересное» на 60 дней (шаг 2 мин): несколько теней или спутников на диске сразу, тень вместе с БКП. Только то, что видно отсюда
+function jupInteresting(t0,lat,lon){const win=[]; let cur=null;
+  for(let t=t0;t<t0+60*864e5;t+=12e4){const j=jupMoons(t), s=jupState(j), sh=s.map((m,i)=>m.S?i:-1).filter(i=>i>=0), tr=s.map((m,i)=>m.T?i:-1).filter(i=>i>=0);
+    const dl=((j.w2-grsLon(t))%360+540)%360-180;
+    const lab=tr.length+sh.length>=4?`На диске сразу ${tr.length+sh.length}: ${[...tr.map(i=>MOON_RU[i]),...sh.map(i=>'тень '+MOON_RU2[i])].join(', ')}`
+      :sh.length>=2?`${sh.length==2?'Две тени':'Три тени'} на диске: ${sh.map(i=>MOON_RU2[i]).join(', ')}`
+      :tr.length+sh.length>=3?`На диске сразу ${tr.length+sh.length}: ${[...tr.map(i=>MOON_RU[i]),...sh.map(i=>'тень '+MOON_RU2[i])].join(', ')}`
+      :sh.length&&Math.abs(dl)<25?`Тень ${MOON_RU2[sh[0]]} и Большое Красное Пятно на диске`:'';
+    const rank=lab?tr.length+sh.length+(sh.length>=2?1:0):0;
+    if(cur&&cur.lab==lab){cur.end=t; if(lab&&jupObs(t,lat,lon).ok){cur.os??=t; cur.oe=t}}
+    else{if(cur?.lab&&cur.os&&cur.oe-cur.os>=6e5) win.push(cur); cur={lab,rank,start:t,end:t}; if(lab&&jupObs(t,lat,lon).ok){cur.os=t; cur.oe=t}}}
+  const out=[]; for(const w of win){const p=out.at(-1); if(p&&w.os-p.oe<=12e5){p.oe=w.oe; if(w.rank>p.rank){p.rank=w.rank; p.lab=w.lab}} else out.push({...w})} // промежуток до 20 мин — то же событие
+  return out}
+let jupCache={}, jupTimer=0;
+const jupKey=(n,lat,lon)=>n.s[0].t+'|'+lat+'|'+lon+'|'+grsLon(n.s[0].t).toFixed(1);
+function jupFill(n,lat,lon){const key=jupKey(n,lat,lon); if(jupCache.key!=key) jupCache={key,ev:jupEvents(n.s[0].t,n.s.at(-1).t),int:jupInteresting(n.s[0].t,lat,lon)}}
+// интересное этой ночью: окна, которые начинаются до конца этих суток
+const jupTonight=n=>(jupCache.int||[]).filter(w=>w.os<n.s.at(-1).t);
+// точка на вкладке «Планеты»: считаем в фоне (~0,1 с), чтобы не тормозить остальное приложение
+function jupBadge(n,lat,lon){const b=$('tab-planets'), set=()=>{const k=jupTonight(n).length; b.textContent=k?'Планеты •':'Планеты'; b.title=k?'Этой ночью на Юпитере интересное':''};
+  if(jupCache.key==jupKey(n,lat,lon)) return set(); clearTimeout(jupTimer); jupTimer=setTimeout(()=>{jupFill(n,lat,lon); set()},800)}
+function drawPlanets(n,lat,lon,hm,tz){const [a0,a1]=nightIdx(n,lat), x=n.s[mapIdx], d=days(x.t);
+  const dm=t=>new Date(t).toLocaleDateString('ru',{day:'numeric',month:'short',timeZone:tz});
+  // обзор: где каждая планета этой ночью — лучшая высота в сумерках и темноте (Солнце ниже −6°), блеск, размер, фаза
+  const tw=n.s.filter(q=>q.sun<-6), rows=planetPhys(days(n.dark[n.dark.length>>1].t)).map(p=>{
+    let best=-90, bt=0; for(const q of tw){const a=alt(lat,q.L,p); if(a>best){best=a; bt=q.t}}
+    const el=Math.round(sep(p,sunPos(days(bt||x.t))));
+    return `<tr><td><b style="color:${p.col}">${p.name}</b></td><td>${best>=5?`лучше в ${hm(bt)} на ${Math.round(best)}°`:'<span class="sub">не видна</span>'}</td>
+      <td>${fmtR(+p.mag.toFixed(1))}ᵐ</td><td>${fmtR(+p.diam.toFixed(p.diam<10?1:0))}″</td><td>${p.k<.99?Math.round(p.k*100)+'%':''}${p.name=='Меркурий'||p.name=='Венера'?` <span class="sub">${el}° от Солнца</span>`:''}</td></tr>`}).join('');
+  // Юпитер: события этой ночи (видимые отсюда) и интересное на 60 дней — считаем один раз на ночь и место
+  jupFill(n,lat,lon);
+  const ev=jupCache.ev.map(e=>({...e,o:jupObs(e.t,lat,lon)})), vis=ev.filter(e=>e.o.ok);
+  const evHtml=vis.length?`<ul class="jev">${vis.map(e=>`<li><b>${hm(e.t)}</b> ${e.k=='R'?'<span class="grs">●</span> Большое Красное Пятно на центральном меридиане'
+      :`${MOON_RU[e.i]} — ${JEV[e.k][e.on?0:1]}`} <span class="sub">· Юпитер на ${Math.round(e.o.alt)}°</span></li>`).join('')}</ul>`
+    :'<p class="sub">Этой ночью отсюда событий спутников не видно — Юпитер низко или события днём.</p>';
+  const intHtml=jupCache.int.length?`<ul class="jev">${jupCache.int.map(w=>`<li${w.rank>=3?' class="hot"':''}><b>${dm(w.os)}, ${hm(w.os)}–${hm(w.oe)}</b> ${w.lab}</li>`).join('')}</ul>`
+    :'<p class="sub">В ближайшие 60 дней отсюда ничего особенного не видно.</p>';
+  const head=`<div class="mntbar"><label>Время: <strong id="plTime">${hm(x.t)}</strong><input type="range" id="plT" min="${a0}" max="${a1}" value="${mapIdx}" aria-label="Время для схемы спутников"></label>
+      <div class="pbtns"><button type="button" id="plNow" class="pnow">Сейчас</button><button type="button" id="plZoom" class="pnow" aria-pressed="${jupZoom}">Крупно</button></div></div>`;
+  $('planets').innerHTML=`<section class="pcard"><h3>Планеты этой ночью</h3><table class="ptab"><thead><tr><td></td><td>Когда</td><td>Блеск</td><td>Размер</td><td>Фаза</td></tr></thead><tbody>${rows}</tbody></table></section>
+    <section class="pcard"><h3>Юпитер</h3>${jupTonight(n).map(w=>`<p class="jhot">⭐ Этой ночью, ${hm(w.os)}–${hm(w.oe)}: ${w.lab}</p>`).join('')}${head}
+      <svg id="jupSvg" viewBox="0 0 360 70" role="img" aria-label="Юпитер и его спутники в выбранное время">${jupDiagram(x.t)}</svg>
+      <p class="sub" id="jupNow">${jupNowTxt(x.t,hm)}</p>
+      <h4>Этой ночью</h4>${evHtml}
+      <h4>Интересное на 60 дней</h4>${intHtml}
+      <label class="grsbox">Долгота Большого Красного Пятна (System II), °<input id="grsLon" type="number" min="0" max="360" step="1" placeholder="авто ≈${Math.round(grsAuto(x.t))}" value="${grsUser??''}"></label>
+      <p class="sub">Пятно медленно дрейфует: по умолчанию — прогноз Sky &amp; Telescope; свежее значение — на сайтах JUPOS или ALPO. Время событий — с точностью до 10–15 минут: край Юпитера размыт, модели расходятся, выходите к телескопу заранее. Схема: ${FLIP_TXT[mapFlip]} (как выбрано на карте).</p>
+    </section>`}
+function jupNowTxt(t,hm){const j=jupMoons(t), s=jupState(j), on=s.map((m,i)=>[m.T&&MOON_RU[i],m.S&&'тень '+MOON_RU2[i]]).flat().filter(Boolean),
+  hid=s.map((m,i)=>(m.O||m.E)&&MOON_RU[i]).filter(Boolean), dl=((j.w2-grsLon(t))%360+540)%360-180;
+  return [on.length?'На диске: '+on.join(', '):'', hid.length?'Не видны: '+hid.join(', '):'', Math.abs(dl)<90?`Пятно на видимой стороне${Math.abs(dl)<15?', у центра':dl<0?', к востоку от центра':', к западу от центра'}`:'Пятно на обратной стороне',
+    `CM II = ${Math.round(j.w2)}°`].filter(Boolean).join(' · ')}
+// схема: Юпитер, пятно, тени и спутники; вид — как на карте (зеркало и поворот)
+let jupZoom=false; try{jupZoom=localStorage.getItem('jupZoom')=='1'}catch{}
+function jupDiagram(t){const j=jupMoons(t), s=jupState(j), k=jupZoom?26:6, fx=mapFlip?-1:1, fy=mapFlip==2?-1:1, X=v=>(180+fx*v*k).toFixed(1), Y=v=>(35-fy*v*k).toFixed(1);
+  let g=`<line x1="0" x2="360" y1="35" y2="35" stroke="var(--line)" stroke-dasharray="2 3"/><ellipse cx="180" cy="35" rx="${k}" ry="${(k*.935).toFixed(2)}" fill="#e3cfa4"/>`;
+  const dl=j.w2-grsLon(t); if(cos(dl)>0) g+=`<ellipse cx="${X(sin(dl))}" cy="${Y(-.37)}" rx="${jupZoom?4:1.3}" ry="${jupZoom?2.4:.8}" fill="#c0392b"/>`; // пятно на 22° ю. ш.
+  const mr=jupZoom?3.2:2, sr=jupZoom?2.4:1.3;
+  s.forEach((st,i)=>{const m=j.moons[i], hid=st.O||st.E, x=+X(m.X);
+    if(st.S) g+=`<circle cx="${X(m.Xs)}" cy="${Y(m.Ys)}" r="${sr}" fill="#000"/>`;
+    if(st.O) return;
+    if(x<4||x>356){const e=x<4?6:354, dir=x<4?-1:1; // за краем схемы (при «Крупно») — стрелка с буквой
+      g+=`<path d="M${e} 35l${-dir*5} -3.5v7z" fill="var(--muted)"/><text x="${e-dir*9}" y="46" font-size="7" text-anchor="middle" fill="var(--muted)">${'ИЕГК'[i]}</text>`; return}
+    g+=`<circle cx="${x.toFixed(1)}" cy="${Y(m.Y)}" r="${mr}" fill="${hid?'none':'#fff'}" stroke="#fff" stroke-width=".5"${hid?' opacity=".45"':''}/><text x="${x.toFixed(1)}" y="${(+Y(m.Y)-mr-3).toFixed(1)}" font-size="7" text-anchor="middle" fill="var(--muted)">${'ИЕГК'[i]}</text>`});
+  return g}
 
 // ---------- Карта неба для выбранного списка (только визуал) ----------
 // Вид снизу вверх: центр — зенит, край — горизонт, север сверху, восток слева. Приближение до ×60 (поле ~3°) — чтобы найти объект в искателе:
@@ -1842,8 +1961,8 @@ function render(){
     mode,tab,types:[...types],listPhoto:listOf('photo')?.id,listVisual:listOf('visual')?.id}))}catch{}
   // интерфейс под режим и раздел
   for(const m of MODES) $('mode-'+m).setAttribute('aria-selected',m==mode);
-  if(mode=='photo'&&tab=='map') tab='rec'; // карта неба — только для визуала
-  $('tab-map').hidden=mode=='photo';
+  if(mode=='photo'&&(tab=='map'||tab=='planets')) tab='rec'; // карта неба и планеты — только для визуала
+  $('tab-map').hidden=$('tab-planets').hidden=mode=='photo';
   for(const t of TABS) $('tab-'+t).setAttribute('aria-selected',t==tab);
   for(const el of document.querySelectorAll('[data-mode]')) el.hidden=el.dataset.mode!=mode;
   $('catLegend').textContent=`Каталоги в рекомендациях — ${mode=='photo'?'для съёмки':'для визуала'}`;
@@ -1855,9 +1974,9 @@ function render(){
   $('filtSum').textContent='Фильтры: '+[types.size?[...types].filter(t=>mode=='visual'||!STAR_TYPES.has(t)).map(t=>TYPE_PL[t].toLowerCase()).join(', ')||'все типы':'все типы',
     PROGS[$('prog').value]?.[0], mode=='visual'&&(lo>MAG_LO||hi<MAG_HI)&&magTxt(lo,hi).toLowerCase()].filter(Boolean).join(' · ');
   $('cats').hidden=tab!='rec'; for(const b of $('cats').children) b.hidden=mode=='photo'&&STAR_TYPES.has(b.dataset.type);
-  if(mode=='photo') for(const t of STAR_TYPES) types.delete(t); $('qrow').hidden=tab=='map'; if(tab=='map') $('qst').hidden=true; $('listBar').hidden=tab!='plan'&&tab!='map';
+  if(mode=='photo') for(const t of STAR_TYPES) types.delete(t); $('qrow').hidden=tab=='map'||tab=='planets'; if(tab=='map'||tab=='planets') $('qst').hidden=true; $('listBar').hidden=tab!='plan'&&tab!='map';
   if(tab=='map') mapReturn=null; $('backMap').hidden=!mapReturn;
-  $('list').hidden=tab=='map'; $('map').hidden=tab!='map'; keepAwake(tab=='map'&&mode=='visual');
+  $('list').hidden=tab=='map'||tab=='planets'; $('map').hidden=tab!='map'; $('planets').hidden=tab!='planets'; keepAwake(tab=='map'&&mode=='visual');
   const L=listOf(mode);
   $('lists').innerHTML=lists.filter(l=>l.kind==mode).map(l=>`<button type="button" data-list="${l.id}" aria-pressed="${l==L}">${esc(l.name)} <small>${l.ids.length}</small></button>`).join('');
   if(document.activeElement!=$('listName')) $('listName').value=L.name;
@@ -1887,6 +2006,8 @@ function render(){
     +(fov&&mode=='photo'?` Поле кадра ${(fov[0]/60).toFixed(1)}°×${(fov[1]/60).toFixed(1)}°.`:'');
 
   if(tab=='map'){drawMap(n,lat,hm,L); return}
+  if(mode=='visual') jupBadge(n,lat,lon);
+  if(tab=='planets'){drawPlanets(n,lat,lon,hm,city?.tz); return}
   // список карточек текущего режима: рекомендации, выбранный план или журнал
   const kind=mode, mine={plan:'plan',done:'done'}[tab];
   const minAlt=kind=='photo'?PHOTO_ALT:VISUAL_ALT, oiii=$('oiii').checked;
