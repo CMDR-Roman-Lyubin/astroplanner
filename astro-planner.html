@@ -142,6 +142,7 @@ html.red body::after{content:"";position:fixed;inset:0;background:#e00000;mix-bl
 .pcard h3{margin:0 0 8px;font-size:15px}.pcard h4{margin:12px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
 .ptab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.ptab td{padding:4px 4px;border-top:1px solid var(--line);vertical-align:top}
 .ptab thead td{color:var(--muted);font-size:11px;border-top:0}
+#satSvg{display:block;width:100%;height:auto;margin:8px 0;background:var(--night);border-radius:6px}
 #jupSvg{display:block;width:100%;height:auto;margin:8px 0;background:var(--night);border-radius:6px}
 .jev{list-style:none;padding:0;margin:0;font-size:13px}.jev li{padding:3px 0;border-top:1px solid var(--line)}.jev li.hot b{color:var(--accent)}
 .jhot{margin:0 0 8px;padding:8px 10px;border:1px solid var(--accent);border-radius:8px;color:var(--fg);font-size:14px}
@@ -1374,10 +1375,11 @@ $('setupList').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
 {const m=saved.mnt||{}; $('mntOn').checked=!!m.on; $('mntHome').value=m.home??0; $('mntLim').value=m.lim||180; $('mntAlt').value=m.alt||87; $('mntRate').value=m.rate||4; $('mntOrd').value=m.ord||''}
 for(const id of ['mntOn','mntHome','mntOrd']) $(id).onchange=render; for(const id of ['mntLim','mntAlt','mntRate']) $(id).oninput=render;
 $('planets').addEventListener('input',e=>{const lt=lastNight; if(!lt) return;
-  if(e.target.id=='plT'){mapIdx=+e.target.value; const t=lt.n.s[mapIdx].t; $('plTime').textContent=lt.hm(t); $('jupSvg').innerHTML=jupDiagram(t); $('jupNow').textContent=jupNowTxt(t,lt.hm); if($('marsNow')) $('marsNow').textContent=marsNow(t)}
+  if(e.target.id=='plT'){mapIdx=+e.target.value; const t=lt.n.s[mapIdx].t; $('plTime').textContent=lt.hm(t); $('jupSvg').innerHTML=jupDiagram(t); $('jupNow').textContent=jupNowTxt(t,lt.hm); if($('marsNow')) $('marsNow').textContent=marsNow(t); if($('satSvg')){$('satSvg').innerHTML=satDiagram(t); $('satNow').textContent=satNowTxt(t)}}
   else if(e.target.id=='grsLon'){const v=e.target.value; grsUser=v===''?null:clamp(+v,0,360); try{localStorage.setItem('grsLon',v)}catch{}; clearTimeout(grsTimer); grsTimer=setTimeout(render,600)}});
 let grsTimer=0;
 $('planets').addEventListener('click',e=>{if(e.target.id=='plNow') $('scoreNow').click();
+  if(e.target.id=='satZoom'){satZoom=!satZoom; try{localStorage.setItem('satZoom',satZoom?'1':'0')}catch{} e.target.setAttribute('aria-pressed',satZoom); const lt=lastNight; if(lt) $('satSvg').innerHTML=satDiagram(lt.n.s[mapIdx].t)}
   if(e.target.id=='plZoom'){jupZoom=!jupZoom; try{localStorage.setItem('jupZoom',jupZoom?'1':'0')}catch{} e.target.setAttribute('aria-pressed',jupZoom); const lt=lastNight; if(lt) $('jupSvg').innerHTML=jupDiagram(lt.n.s[mapIdx].t)}});
 $('mntT').oninput=$('scoreT').oninput=e=>{mapIdx=+e.target.value; if(!mntRaf) mntRaf=requestAnimationFrame(()=>{mntRaf=0; render()})};
 $('scoreMode').value=saved.scoreMode=='t'?'t':''; $('scoreMode').onchange=render;
@@ -1720,6 +1722,55 @@ function innerHtml(n,lat,lon,hm,tz,t){const dm=x=>new Date(x).toLocaleDateString
       <h4>Наибольшие элонгации</h4><ul class="jev">${els||'<li>в ближайшие месяцы нет</li>'}</ul>${cr}
       <p class="sub">Прохождение по диску Солнца: ${tr}. Смотреть только с солнечным фильтром!</p></section>`};
   return marsH+innerSec(1)+innerSec(0)}
+// ---------- Сатурн: кольца (полюс IAU) и спутники ----------
+// Спутники — по векторам JPL Horizons (12.2026–12.2029): Тефия, Диона, Рея — круговые орбиты с периодом, уточнённым по двум датам
+// (ошибка до 0,06 радиуса Сатурна); Титан и Япет — эллипс от ближайшего из опорных положений через 3 месяца (до 0,3 радиуса). После 2029 — точность падает
+// SAT_IN: [JD опоры, период сут, большая полуось км, A(3), B(3)] — орбитальная плоскость; SAT_OUT: [[JD, x,y,z км, vx,vy,vz км/сут], …] — ICRF, от центра Сатурна
+const SAT_IN=[[2461375.5,1.88780295,294619,-0.122409,0.989838,-0.072366,-0.9901348,-0.1167854,0.07742208],[2461375.5,2.73693666,377396,-0.4682611,-0.8773951,0.1044479,0.8794733,-0.4742092,-0.04064853],[2461375.5,4.51748164,527108,-0.8074911,-0.579062,0.1124514,0.5840631,-0.8115715,0.01490042]];
+const SAT_OUT=[[[2461375.5,904680.85,-774037.15,-28247.61,313050.62,378180.12,-53101.517],[2461465.5,-1222392.7,-250390.79,125086.79,101435.1,-457346.19,21674.72],[2461557.5,-483602.66,1142144.3,-33698.929,-438924.8,-171897.34,50404.181],[2461649.5,1036334.8,579815.03,-130642.34,-233269.36,433451.11,-8370.8287],[2461740.5,183796.07,-1193565.2,63633.588,476722.28,84064.756,-47857.498],[2461831.5,-1248726.9,95302.705,104235.29,-31129.798,-465668.15,33920.696],[2461923.5,-141047.81,1221121.7,-69182.014,-474123.1,-38912.568,44602.337],[2462015.5,1159881.6,234371.39,-118419.21,-95085.897,484679.23,-23977.432],[2462106.5,-174429.24,-1203361.4,95854.455,477245.41,-58252.114,-38390.368],[2462196.5,-936445.61,829823.38,27562.387,-314326.12,-345591.79,50929.512],[2462288.5,654454.48,1006771.1,-125189.9,-400162.98,277460.92,16945.613],[2462380.5,1025665.4,-599101.63,-50952.373,242198.62,428369.04,-50041.777],[2462471.5,-905450.09,-839811.37,136263.58,329388.86,-339976.24,-6538.7483]],[[2461375.5,-3548897.6,-699961.1,576748.39,42422.562,-264509.25,-57458.682],[2461465.5,-2040792,-3004686.1,-150931.06,225391.57,-142974.24,-71336.849],[2461557.5,1280354.8,-3192030.6,-847142.69,255536.62,119057.08,-28767.838],[2461649.5,3360364.2,-403556.47,-743652.01,40709.32,283470.66,44508.132],[2461740.5,2320024.4,2586744.9,19155.513,-204623.78,189216.29,75899.958],[2461831.5,-699455.1,3399558.9,771531.35,-273064.22,-57670.275,43648.838],[2461923.5,-3307939.2,1241372.8,889447.89,-106989.25,-252690.09,-25755.429],[2462015.5,-3038272.6,-2022098.5,228079.42,145525.7,-221767.99,-70327.502],[2462106.5,-424228.76,-3522479.7,-572367.22,273156.91,-15870.082,-57340.783],[2462196.5,2293649.1,-2491891.2,-922004.68,204641.62,199661.64,-3488.8401],[2462288.5,3320243.4,827353.74,-507054.54,-59599.867,276917.08,63570.63],[2462380.5,1042759.3,3321676.3,413120.82,-265661.33,82303.534,68320.086],[2462471.5,-2054584.9,2800479.1,933553.47,-226904.57,-161964.33,14981]]];
+const SAT_NAMES=['Тефия','Диона','Рея','Титан','Япет'], SAT_LAB=['Те','Ди','Ре','Ти','Я'], SAT_GM=37931207.7*7464960000, RSAT=60268;
+const v3dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], v3cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function satKep(st,dt){const r=st.slice(1,4), v=st.slice(4,7), h=v3cr(r,v), rn=Math.hypot(...r), e=v3cr(v,h).map((x,i)=>x/SAT_GM-r[i]/rn), ec=Math.hypot(...e), a=1/(2/rn-v3dot(v,v)/SAT_GM);
+  const P=e.map(x=>x/ec), hn=Math.hypot(...h), Q=v3cr(h,P).map(x=>x/hn), nu=Math.atan2(v3dot(r,Q),v3dot(r,P)), E0=2*Math.atan(Math.sqrt((1-ec)/(1+ec))*Math.tan(nu/2));
+  let M=E0-ec*Math.sin(E0)+Math.sqrt(SAT_GM/a**3)*dt, E=M; for(let k=0;k<8;k++) E-=(E-ec*Math.sin(E)-M)/(1-ec*Math.cos(E));
+  const x=a*(Math.cos(E)-ec), y=a*Math.sqrt(1-ec*ec)*Math.sin(E); return [0,1,2].map(k=>x*P[k]+y*Q[k])}
+// вид с Земли: наклон колец B (широта Земли над плоскостью колец), направление полюса на небе, спутники X (к западу) и Y (к северу) в радиусах Сатурна
+function satView(t){const d=days(t), g=planetGeo(4,d), e=23.4393*R, T=d/36525, jd=t/864e5+2440587.5+69/86400-g.D*.0057755; // с поправкой на свет
+  const sv=[g.x/g.D,(g.y*Math.cos(e)-g.z*Math.sin(e))/g.D,(g.y*Math.sin(e)+g.z*Math.cos(e))/g.D], a=g.ra*R, dl=g.dec*R;
+  const east=[-Math.sin(a),Math.cos(a),0], north=[-Math.sin(dl)*Math.cos(a),-Math.sin(dl)*Math.sin(a),Math.cos(dl)];
+  const a0=(40.589-.036*T)*R, d0=(83.537-.004*T)*R, pole=[Math.cos(d0)*Math.cos(a0),Math.cos(d0)*Math.sin(a0),Math.sin(d0)];
+  const vec=[...SAT_IN.map(([j0,P,am,...ab])=>{const th=2*Math.PI*(jd-j0)/P; return [0,1,2].map(k=>am*(Math.cos(th)*ab[k]+Math.sin(th)*ab[k+3]))}),
+    ...SAT_OUT.map(ep=>{const st=ep.reduce((b,x)=>Math.abs(x[0]-jd)<Math.abs(b[0]-jd)?x:b); return satKep(st,jd-st[0])})];
+  return {B:Math.asin(-v3dot(sv,pole))/R,px:v3dot(pole,east),py:v3dot(pole,north),D:g.D,
+    moons:vec.map(m=>({X:-v3dot(m,east)/RSAT,Y:v3dot(m,north)/RSAT,back:v3dot(m,sv)>0}))}}
+let satZoom=false; try{satZoom=localStorage.getItem('satZoom')=='1'}catch{}
+function satDiagram(t){const v=satView(t), k=satZoom?16:7.5, fx=mapFlip?-1:1, fy=mapFlip==2?-1:1, X=x=>180+fx*x*k, Y=y=>40-fy*y*k;
+  const rot=Math.atan2(-fy*v.py,-fx*v.px)/R+90, sb=Math.abs(Math.sin(v.B*R)); // большая ось колец — поперёк проекции полюса
+  let g=`<line x1="0" x2="360" y1="40" y2="40" stroke="var(--line)" stroke-dasharray="2 3"/><g transform="translate(180 40) rotate(${rot.toFixed(1)})">
+    <ellipse rx="${(2.27*k).toFixed(1)}" ry="${(2.27*k*sb+.3).toFixed(2)}" fill="none" stroke="#cdb88a" stroke-width="${(.9*k/7.5).toFixed(2)}"/>
+    <ellipse rx="${(1.95*k).toFixed(1)}" ry="${(1.95*k*sb+.3).toFixed(2)}" fill="none" stroke="#e8d7a8" stroke-width="${(1.4*k/7.5).toFixed(2)}"/>
+    <ellipse rx="${k}" ry="${(k*.9).toFixed(2)}" fill="#e8d7a8"/></g>`;
+  v.moons.forEach((m,i)=>{if(m.back&&m.X*m.X+(m.Y/.9)**2<1) return; const x=X(m.X); // за диском — не рисуем
+    if(x<4||x>356){const ex=x<4?6:354, dir=x<4?-1:1; g+=`<path d="M${ex} 40l${-dir*5} -3.5v7z" fill="var(--muted)"/><text x="${ex-dir*10}" y="52" font-size="7" text-anchor="middle" fill="var(--muted)">${SAT_LAB[i]}</text>`; return}
+    g+=`<circle cx="${x.toFixed(1)}" cy="${Y(m.Y).toFixed(1)}" r="${i==3?2.4:1.8}" fill="#fff"/><text x="${x.toFixed(1)}" y="${(Y(m.Y)-4).toFixed(1)}" font-size="7" text-anchor="middle" fill="var(--muted)">${SAT_LAB[i]}</text>`});
+  return g}
+function satNowTxt(t){const v=satView(t), sec=RSAT/(v.D*1.496e8)*206265/60, w=m=>{const d=Math.hypot(m.X,m.Y)*sec; return `${fmtR(+d.toFixed(1))}′ к ${m.X>0?'западу':'востоку'}`};
+  return `Кольца раскрыты на ${fmtR(+Math.abs(v.B).toFixed(1))}° (видна ${v.B>0?'северная':'южная'} сторона). Титан — ${w(v.moons[3])}, Япет — ${w(v.moons[4])} (Япет на одной стороне орбиты ярче на 2ᵐ).`}
+let satCache={};
+function satHtml(n,hm,tz,t){const dm=x=>new Date(x).toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric',timeZone:tz}).replace(' г.','');
+  const t0=n.s[0].t;
+  if(satCache.t0!=t0){const cross=[]; let prev=null, best=null; // ребро колец: смена знака B; наибольшее раскрытие — максимум |B| за 15 лет
+    for(let tt=t0;tt<t0+20*365*864e5;tt+=5*864e5){const v=satView(tt); if(prev!=null&&Math.sign(v.B)!=Math.sign(prev)) cross.push(tt); prev=v.B;
+      if(tt<t0+15*365*864e5&&(!best||Math.abs(v.B)>Math.abs(best.B))) best={t:tt,B:v.B}}
+    satCache={t0,cross,best}}
+  const v=satView(t), v2=satView(t+60*864e5), trend=Math.abs(v2.B)>Math.abs(v.B)?'раскрываются':'закрываются';
+  return `<section class="pcard"><h3>Сатурн</h3>
+    <div class="pbtns"><button type="button" id="satZoom" class="pnow" aria-pressed="${satZoom}">Крупно</button></div>
+    <svg id="satSvg" viewBox="0 0 360 80" role="img" aria-label="Сатурн, кольца и спутники в выбранное время">${satDiagram(t)}</svg>
+    <p class="sub" id="satNow">${satNowTxt(t)}</p>
+    <h4>Кольца</h4><p>Сейчас ${fmtR(+Math.abs(v.B).toFixed(1))}°, ${trend}. Сильнее всего раскроются около ${dm(satCache.best.t)} (${fmtR(+Math.abs(satCache.best.B).toFixed(0))}°).
+      Ребром к Земле (кольца почти исчезают, лучше видны спутники, возможны прохождения Титана и его тени по диску): ${satCache.cross.length?satCache.cross.map(dm).join(', '):'в ближайшие 20 лет нет'}.</p>
+    <p class="sub">Спутники — по данным JPL Horizons; положение точнее 0,3 радиуса Сатурна до конца 2029 года. Те — Тефия, Ди — Диона, Ре — Рея, Ти — Титан (самый яркий, 8ᵐ), Я — Япет. Схема: ${FLIP_TXT[mapFlip]}.</p></section>`}
 let jupCache={}, jupTimer=0;
 const jupKey=(n,lat,lon)=>n.s[0].t+'|'+lat+'|'+lon+'|'+grsLon(n.s[0].t).toFixed(1);
 function jupFill(n,lat,lon){const key=jupKey(n,lat,lon); if(jupCache.key!=key) jupCache={key,ev:jupEvents(n.s[0].t,n.s.at(-1).t),int:jupInteresting(n.s[0].t,lat,lon)}}
@@ -1754,7 +1805,7 @@ function drawPlanets(n,lat,lon,hm,tz){const [a0,a1]=nightIdx(n,lat), x=n.s[mapId
       <h4>Интересное на 60 дней</h4>${intHtml}
       <label class="grsbox">Долгота Большого Красного Пятна (System II), °<input id="grsLon" type="number" min="0" max="360" step="1" placeholder="авто ≈${Math.round(grsAuto(x.t))}" value="${grsUser??''}"></label>
       <p class="sub">Пятно медленно дрейфует: по умолчанию — прогноз Sky &amp; Telescope; свежее значение — на сайтах JUPOS или ALPO. Время событий — с точностью до 10–15 минут: край Юпитера размыт, модели расходятся, выходите к телескопу заранее. Схема: ${FLIP_TXT[mapFlip]} (как выбрано на карте).</p>
-    </section>${innerHtml(n,lat,lon,hm,tz,x.t)}`}
+    </section>${satHtml(n,hm,tz,x.t)}${innerHtml(n,lat,lon,hm,tz,x.t)}`}
 function jupNowTxt(t,hm){const j=jupMoons(t), s=jupState(j), on=s.map((m,i)=>[m.T&&MOON_RU[i],m.S&&'тень '+MOON_RU2[i]]).flat().filter(Boolean),
   hid=s.map((m,i)=>(m.O||m.E)&&MOON_RU[i]).filter(Boolean), dl=((j.w2-grsLon(t))%360+540)%360-180;
   return [on.length?'На диске: '+on.join(', '):'', hid.length?'Не видны: '+hid.join(', '):'', Math.abs(dl)<90?`Пятно на видимой стороне${Math.abs(dl)<15?', у центра':dl<0?', к востоку от центра':', к западу от центра'}`:'Пятно на обратной стороне',
