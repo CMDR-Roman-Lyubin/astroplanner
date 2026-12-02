@@ -1155,8 +1155,9 @@ function fitTip(o,fov,fill){const f=Math.round(+$('focal').value||0), p=Math.rou
 // Рамка кадра прямо на снимке. Снимок задан тремя углами на небе: верх-лево, верх-право, низ-лево. Всё переводим в плоскость,
 // касательную к небу в центре объекта (ξ — к востоку, η — к северу, в градусах), и находим, где на снимке углы кадра.
 // Кадр — без поворота камеры: длинная сторона по линии восток–запад. Если кадр больше снимка, поле расширяется чёрным
-function tangent(o,ra,dec){const d=(ra-o.ra)*R, c=sin(o.dec)*sin(dec)+cos(o.dec)*cos(dec)*Math.cos(d);
-  return [cos(dec)*Math.sin(d)/c/R, (cos(o.dec)*sin(dec)-sin(o.dec)*cos(dec)*Math.cos(d))/c/R]}
+// снимки и их углы — в J2000, поэтому и центр берём в J2000 (ra0/dec0), а не на дату наблюдения
+function tangent(o,ra,dec){const O={ra:o.ra0??o.ra,dec:o.dec0??o.dec}, d=(ra-O.ra)*R, c=sin(O.dec)*sin(dec)+cos(O.dec)*cos(dec)*Math.cos(d);
+  return [cos(dec)*Math.sin(d)/c/R, (cos(O.dec)*sin(dec)-sin(O.dec)*cos(dec)*Math.cos(d))/c/R]}
 // Поворот кадра (общий для всех карточек, запоминается): 0° — длинная сторона по линии восток–запад, дальше — против часовой стрелки на небе
 let camRot=0; try{camRot=+localStorage.getItem('camRot')||0}catch{}
 // углы кадра на снимке при повороте rot; geo — геометрия снимка (см. frameOverlay)
@@ -1204,7 +1205,7 @@ function frameHtml(o,fov,fill){
     <figcaption>Ваш кадр (голубая рамка) ${fmtR(+(fov[0]/60).toFixed(2))}°×${fmtR(+(fov[1]/60).toFixed(2))}° и размер объекта по каталогу ${fmtR(o.a)}′×${fmtR(o.b)}′ (пунктир${o.pa!=null||!long?'':' — круг по большой оси: наклон объекта в каталоге не указан'}) на снимке DSS, поле ${fmtR(S)}°: ${tip}. Камеру можно повернуть — рамка показана длинной стороной по горизонтали.</figcaption></figure>`}
 const refFov=o=>+clamp(o.a*1.6/60,.15,3).toFixed(2);
 // Linear: у SkyView по умолчанию логарифмическая шкала — фон неба выходит серой пеленой
-const dssUrl=(o,S,px)=>`https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?Survey=DSS2+Red&Position=${o.ra.toFixed(3)},${o.dec.toFixed(3)}&Size=${S}&Pixels=${px}&Scaling=Linear&Return=JPEG`;
+const dssUrl=(o,S,px)=>`https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?Survey=DSS2+Red&Position=${(o.ra0??o.ra).toFixed(3)},${(o.dec0??o.dec).toFixed(3)}&Size=${S}&Pixels=${px}&Scaling=Linear&Return=JPEG`;
 const refUrl=o=>dssUrl(o,refFov(o),500);
 // На «Фото» — цветной снимок Stellarium (как объект выглядит на готовой астрофотографии), на «Визуале» и там, где цветного нет, —
 // чёрно-белый DSS: он ближе к тому, что видно в окуляр
@@ -1589,6 +1590,32 @@ const STARMAP=typeof SKY_STARS=='string'&&typeof SKY_LINES=='string'&&typeof SKY
   stars:SKY_STARS.split(';').map(s=>s.split(',').map(Number)),
   lines:SKY_LINES.split(';').map(s=>s.split(',').map(Number)),
   names:SKY_NAMES.split(';').map(s=>{const [nm,ra,dec]=s.split(',');return [nm,+ra,+dec]})}:null;
+// ---------- Координаты на дату наблюдения: прецессия от J2000 (IAU 1976, Миус гл. 21) и годичная аберрация (Миус гл. 23) ----------
+// Каталоги даны на эпоху J2000; небо за 26 лет «съехало» на ~0,35° — пересчитываем на выбранную ночь. Снимки DSS и рамки кадра остаются в J2000 (ra0/dec0).
+// Нутация (до 17″) не учитывается: звёздное время — среднее, и для согласованности координаты тоже средние
+function precess(ra,dec,T){const z0=(2306.2181*T+.30188*T*T)/206265, zz=(2306.2181*T+1.09468*T*T)/206265, th=(2004.3109*T-.42665*T*T)/206265, a=ra*R+z0, d=dec*R;
+  const A=Math.cos(d)*Math.sin(a), B=Math.cos(th)*Math.cos(d)*Math.cos(a)-Math.sin(th)*Math.sin(d), C=Math.sin(th)*Math.cos(d)*Math.cos(a)+Math.cos(th)*Math.sin(d);
+  return [((Math.atan2(A,B)+zz)/R+360)%360,Math.asin(clamp(C,-1,1))/R]}
+// годичная аберрация: свет от звезды «наклоняется» по движению Земли, до 20,5″
+function aberr(ra,dec,d){const T=d/36525, g=357.528+.9856003*d, ls=(280.46+.9856474*d+1.915*sin(g)+.02*sin(2*g))*R, e=(23.4393-.013*T)*R, k=20.49552/3600, ec=.016708634, w=(102.93735+1.71946*T)*R;
+  const a=ra*R, dl=dec*R, ca=Math.cos(a), sa=Math.sin(a), cd=Math.cos(dl), sd=Math.sin(dl), te=Math.tan(e), ce=Math.cos(e);
+  const da=(-k*(ca*Math.cos(ls)*ce+sa*Math.sin(ls))+ec*k*(ca*Math.cos(w)*ce+sa*Math.sin(w)))/Math.max(cd,1e-6);
+  const dd=-k*(Math.cos(ls)*ce*(te*cd-sa*sd)+ca*sd*Math.sin(ls))+ec*k*(Math.cos(w)*ce*(te*cd-sa*sd)+ca*sd*Math.sin(w));
+  return [ra+da,dec+dd]}
+const apparent=(ra,dec,d)=>{const [a,b]=precess(ra,dec,d/36525); return aberr(a,b,d)};
+// самопроверка: Миус, пример 21.b (θ Персея на 13.11.2028) и 23.a (аберрация там же: +30,045″ по RA, +6,697″ по Dec)
+{const d=2462088.69-2451545, [a,b]=precess(41.054063,49.22775,d/36525);
+ console.assert(Math.abs(a-41.547214)<2e-4&&Math.abs(b-49.348483)<2e-4,'прецессия: Миус 21.b',a,b);
+ const [a2,b2]=aberr(a,b,d); console.assert(Math.abs((a2-a)*3600-30.045)<1&&Math.abs((b2-b)*3600-6.697)<1,'аберрация: Миус 23.a',(a2-a)*3600,(b2-b)*3600)}
+// весь каталог и звёзды карты — на дату ночи; пересчёт только при смене даты (14 тыс. объектов — несколько мс)
+for(const o of CATALOG){o.ra0=o.ra; o.dec0=o.dec}
+const STARMAP0=STARMAP&&{stars:STARMAP.stars.map(s=>s.slice()),lines:STARMAP.lines.map(l=>l.slice()),names:STARMAP.names.map(s=>s.slice())};
+let epochD=null, epochT=0;
+function applyEpoch(d){d=Math.round(d); if(d===epochD) return; epochD=d; epochT=d/36525;
+  for(const o of CATALOG){const [a,b]=apparent(o.ra0,o.dec0,d); o.ra=a; o.dec=b}
+  if(STARMAP){STARMAP0.stars.forEach((s,i)=>{const [a,b]=precess(s[0],s[1],epochT); STARMAP.stars[i][0]=a; STARMAP.stars[i][1]=b});
+    STARMAP0.lines.forEach((l,i)=>{for(let k=0;k<l.length;k+=2){const [a,b]=precess(l[k],l[k+1],epochT); STARMAP.lines[i][k]=a; STARMAP.lines[i][k+1]=b}});
+    STARMAP0.names.forEach((s,i)=>{const [a,b]=precess(s[1],s[2],epochT); STARMAP.names[i][1]=a; STARMAP.names[i][2]=b})}}
 // Планеты: кеплеровы элементы JPL (Standish, 1800–2050) — a, e, I, L, ϖ, Ω и их изменение за столетие. Точность ~1°, для карты хватает
 const PLANETS=[
   ['Меркурий','#c9b9a6',[.38709927,.20563593,7.00497902,252.2503235,77.45779628,48.33076593],[3.7e-7,1.906e-5,-.00594749,149472.67411175,.16047689,-.12534081]],
@@ -1606,9 +1633,11 @@ function helio([el,rate],T){ // гелиоцентрические эклипт�
   return [(cos(om)*cos(O)-sin(om)*sin(O)*cos(I))*xp+(-sin(om)*cos(O)-cos(om)*sin(O)*cos(I))*yp,
     (cos(om)*sin(O)+sin(om)*cos(O)*cos(I))*xp+(-sin(om)*sin(O)+cos(om)*cos(O)*cos(I))*yp,
     sin(om)*sin(I)*xp+cos(om)*sin(I)*yp]}
+// элементы JPL — в эклиптике J2000: переводим в экватор J2000 (наклон эклиптики на 2000 год) и прецессией — на дату
+const toDate=(p,d)=>{const [ra,dec]=precess(p.ra,p.dec,d/36525); return {ra,dec,raJ:p.ra,decJ:p.dec}};
 function planetsAt(d){const T=d/36525, g=helio(EARTH,T);
   return PLANETS.map(([name,col,el,rate])=>{const p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2];
-    return {name,col,...eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,d)}})}
+    return {name,col,...toDate(eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,0),d)}})}
 
 
 // ---------- Планеты: физика (блеск, размер, фаза) — по элементам JPL выше; блеск — формулы Миуса (гл. 41, упрощённо) ----------
@@ -1617,7 +1646,7 @@ const PL_PHYS={'Меркурий':[6.74,(i,q)=>-.42+q+.038*i-.000273*i*i+.000002
 function planetPhys(d){const T=d/36525, g=helio(EARTH,T), Rs=Math.hypot(...g);
   return PLANETS.map(([name,col,el,rate])=>{const p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2], D=Math.hypot(x,y,z), r=Math.hypot(...p);
     const i=Math.acos(clamp((r*r+D*D-Rs*Rs)/(2*r*D),-1,1))/R, [d1,mf]=PL_PHYS[name];
-    return {name,col,...eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,d),D,i,mag:mf(i,5*Math.log10(r*D)),diam:d1/D,k:(1+cos(i))/2}})}
+    return {name,col,...toDate(eq(Math.atan2(y,x)/R,Math.atan2(z,Math.hypot(x,y))/R,0),d),D,i,mag:mf(i,5*Math.log10(r*D)),diam:d1/D,k:(1+cos(i))/2}})}
 // ---------- Юпитер: спутники — упрощённый метод Миуса (гл. 44), центральные меридианы — гл. 43. X — к западу, Y — к северу, в радиусах экватора ----------
 // Сверено с shallowsky.com (1–5 декабря 2026): покрытия и тени на диске — до 3 мин, прохождения и затмения — до 15 мин
 function jupMoons(t){const d=t/864e5-10957.5+69/86400; // ΔT ≈ 69 с
@@ -1663,7 +1692,7 @@ function jupInteresting(t0,lat,lon){const win=[]; let cur=null;
 // геоцентрическое положение одной планеты: k — индекс в PLANETS (0 Меркурий, 1 Венера, 2 Марс); E — элонгация со знаком (+ к востоку = вечером)
 function planetGeo(k,d){const T=d/36525, g=helio(EARTH,T), [name,,el,rate]=PLANETS[k], p=helio([el,rate],T), x=p[0]-g[0], y=p[1]-g[1], z=p[2]-g[2];
   const D=Math.hypot(x,y,z), r=Math.hypot(...p), Rs=Math.hypot(...g), lam=Math.atan2(y,x)/R, ls=Math.atan2(-g[1],-g[0])/R, i=Math.acos(clamp((r*r+D*D-Rs*Rs)/(2*r*D),-1,1))/R;
-  return {...eq(lam,Math.atan2(z,Math.hypot(x,y))/R,d),x,y,z,D,r,E:((lam-ls)%360+540)%360-180,lamH:Math.atan2(p[1],p[0])/R,k:(1+cos(i))/2,i,
+  return {...toDate(eq(lam,Math.atan2(z,Math.hypot(x,y))/R,0),d),x,y,z,D,r,E:((lam-ls)%360+540)%360-180,lamH:Math.atan2(p[1],p[0])/R,k:(1+cos(i))/2,i,
     diam:PL_PHYS[name][0]/D,mag:PL_PHYS[name][1](i,5*Math.log10(r*D))}}
 // высота планеты в сумерках (Солнце на −6°) вечером (E>0) или утром — для даты day (unix мс полдня по местному времени)
 function duskAlt(k,t0,lat,lon,evening){let prev=null;
@@ -1740,7 +1769,7 @@ function satKep(st,dt){const r=st.slice(1,4), v=st.slice(4,7), h=v3cr(r,v), rn=M
   const x=a*(Math.cos(E)-ec), y=a*Math.sqrt(1-ec*ec)*Math.sin(E); return [0,1,2].map(k=>x*P[k]+y*Q[k])}
 // вид с Земли: наклон колец B (широта Земли над плоскостью колец), направление полюса на небе, спутники X (к западу) и Y (к северу) в радиусах Сатурна
 function satView(t){const d=days(t), g=planetGeo(4,d), e=23.4393*R, T=d/36525, jd=t/864e5+2440587.5+69/86400-g.D*.0057755; // с поправкой на свет
-  const sv=[g.x/g.D,(g.y*Math.cos(e)-g.z*Math.sin(e))/g.D,(g.y*Math.sin(e)+g.z*Math.cos(e))/g.D], a=g.ra*R, dl=g.dec*R;
+  const sv=[g.x/g.D,(g.y*Math.cos(e)-g.z*Math.sin(e))/g.D,(g.y*Math.sin(e)+g.z*Math.cos(e))/g.D], a=g.raJ*R, dl=g.decJ*R; /* J2000: полюс и спутники в ICRF */
   const east=[-Math.sin(a),Math.cos(a),0], north=[-Math.sin(dl)*Math.cos(a),-Math.sin(dl)*Math.sin(a),Math.cos(dl)];
   const a0=(40.589-.036*T)*R, d0=(83.537-.004*T)*R, pole=[Math.cos(d0)*Math.cos(a0),Math.cos(d0)*Math.sin(a0),Math.sin(d0)];
   const vec=[...SAT_IN.map(([j0,P,am,...ab])=>{const th=2*Math.PI*(jd-j0)/P; return [0,1,2].map(k=>am*(Math.cos(th)*ab[k]+Math.sin(th)*ab[k+3]))}),
@@ -1850,7 +1879,7 @@ function tycSvg(ra0,dec0,rad,lim,P,vis,f1,u){const bins=['','','',''];
     for(let j=0;j<n;j++){if(sep({ra:(j+.5)/n*360,dec:dc},{ra:ra0,dec:dec0})>rad+1.6) continue;
       const t=TYC_FIRST[b]+j;
       for(let k=TYC.off[t];k<TYC.off[t+1];k++){const q=TYC.s[k], m=(q&255)/10; if(m>lim) break;
-        const p=P((j+(q>>>20)/4095)/n*360,-90+(b+(q>>>8&4095)/4095)*2); if(vis(p)) bins[Math.min(3,Math.floor(m-7.5))]+=`M${f1(p[0])} ${f1(p[1])}h0`}}}
+        const [pa,pd]=precess((j+(q>>>20)/4095)/n*360,-90+(b+(q>>>8&4095)/4095)*2,epochT), p=P(pa,pd); if(vis(p)) bins[Math.min(3,Math.floor(m-7.5))]+=`M${f1(p[0])} ${f1(p[1])}h0`}}}
   return bins.map((d,i)=>d&&`<path d="${d}" fill="none" stroke="#dfe5f2" stroke-opacity="${(1-.17*i).toFixed(2)}" stroke-width="${(.7*u).toFixed(3)}" stroke-linecap="round"/>`).join('')}
 // центр вида на небе: точку карты (с учётом зеркала) переводим обратно в RA/Dec
 function viewSky(Lst,sl,cl){const [ux,uy]=flipXY(mapView.cx,mapView.cy), dx=200-ux, dy=200-uy, h0=90-Math.hypot(dx,dy)*90/190;
@@ -2107,7 +2136,7 @@ function render(){
   $('date').previousElementSibling.textContent=fmtDate(date);
   $('setupSum').textContent=`${city?city.name:`${lat}°, ${lon}°`} · вечер ${ruDate(date)}`;
   const tf=new Intl.DateTimeFormat('ru',{hour:'2-digit',minute:'2-digit',timeZone:city?.tz}), hm=t=>tf.format(t);
-  const n=night(lat,lon,date); lastNight={n,hm,lat};
+  const n=night(lat,lon,date); lastNight={n,hm,lat}; applyEpoch(days(n.s[N>>1].t)); // каталог и звёзды — на эту ночь
   n.hz=hzGet(); n.hzMax=n.hz?Math.max(...n.hz):0;
 
   // полоса ночи
